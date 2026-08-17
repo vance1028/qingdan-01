@@ -110,8 +110,32 @@ func (v Version) Pre() bool {
 
 // Compare orders two versions: -1 when a sits below b, 0 when they are the same
 // version, 1 when a sits above b.
+//
+// The three numbers are compared as numbers, segment by segment, so 1.10.0 sits
+// above 1.9.0 and 10.0.0 sits above 2.0.0 — never the way the text happens to
+// sort. When the numbers match, a pre-release sits below the plain release, and
+// two pre-releases fall back to comparing their tags as text.
 func Compare(a, b Version) int {
-	return sign(strings.Compare(a.String(), b.String()))
+	if a.Major != b.Major {
+		return sign(a.Major - b.Major)
+	}
+	if a.Minor != b.Minor {
+		return sign(a.Minor - b.Minor)
+	}
+	if a.Patch != b.Patch {
+		return sign(a.Patch - b.Patch)
+	}
+	aPre, bPre := a.Tag != "", b.Tag != ""
+	if aPre != bPre {
+		if aPre {
+			return -1
+		}
+		return 1
+	}
+	if aPre {
+		return sign(strings.Compare(a.Tag, b.Tag))
+	}
+	return 0
 }
 
 // sign turns a difference into -1, 0 or 1.
