@@ -1,8 +1,15 @@
 // Package ver reads and orders the versions a bill of materials names.
 //
 // A version is three numbers and an optional pre-release tag, written
-// MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-TAG. Every "is this at least that" question
-// in the pipeline goes through here.
+// MAJOR.MINOR.PATCH or MAJOR.MINOR.PATCH-TAG. Ordering is by the three numbers, each
+// compared **as a number**, and only then by the tag: a release with a tag sits below
+// the same three numbers without one, because a pre-release comes before the release
+// it leads up to. Comparing the versions as the text they were written in is a
+// different order and a wrong one - written out, 1.10.0 sits below 1.9.0 and 10.0.0
+// sits below 2.0.0, because the second character decides it. Every "is this at least
+// that" question in the pipeline goes through here, so an order that is wrong here is
+// wrong everywhere: a dependency already past the version that fixes an advisory
+// would still be reported as exposed.
 package ver
 
 import (
@@ -110,8 +117,31 @@ func (v Version) Pre() bool {
 
 // Compare orders two versions: -1 when a sits below b, 0 when they are the same
 // version, 1 when a sits above b.
+//
+// The three numbers are compared as numbers, one after another, and the tag only
+// decides a tie: no tag sits above a tag, and two tags fall back to their text.
 func Compare(a, b Version) int {
-	return sign(strings.Compare(a.String(), b.String()))
+	if a.Major != b.Major {
+		return sign(a.Major - b.Major)
+	}
+	if a.Minor != b.Minor {
+		return sign(a.Minor - b.Minor)
+	}
+	if a.Patch != b.Patch {
+		return sign(a.Patch - b.Patch)
+	}
+	switch {
+	case a.Tag == b.Tag:
+		return 0
+	case a.Tag == "":
+		return 1
+	case b.Tag == "":
+		return -1
+	case a.Tag < b.Tag:
+		return -1
+	default:
+		return 1
+	}
 }
 
 // sign turns a difference into -1, 0 or 1.
@@ -176,7 +206,8 @@ func Highest(all []Version) (Version, bool) {
 
 // Behind is how many minor steps v sits below the floor, 0 when it is at or above it.
 //
-// This is what the staleness rule counts.
+// This is what the staleness rule counts, so it is counted on the numbers and never
+// on the text.
 func Behind(v, floor Version) int {
 	if AtLeast(v, floor) {
 		return 0
